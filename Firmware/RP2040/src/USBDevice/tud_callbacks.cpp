@@ -5,6 +5,11 @@
 #include "device/usbd_pvt.h"
 
 #include "USBDevice/DeviceManager.h"
+#include "Board/board_api.h"
+#if (TUSB_OPT_HOST_ENABLED && CFG_TUH_XINPUT)
+#include "TaskQueue/TaskQueue.h"
+#include "USBHost/HostDriver/XInput/tuh_xinput/tuh_xinput.h"
+#endif
 
 const usbd_class_driver_t *usbd_app_driver_get_cb(uint8_t *driver_count) 
 {
@@ -51,4 +56,34 @@ uint8_t const *tud_descriptor_configuration_cb(uint8_t index)
 uint8_t const* tud_descriptor_device_qualifier_cb() 
 {
 	return DeviceManager::get_instance().get_driver()->get_descriptor_device_qualifier_cb();
+}
+void tud_suspend_cb(bool remote_wakeup_en)
+{
+    (void)remote_wakeup_en;
+    board_api::set_led(false);
+#if (TUSB_OPT_HOST_ENABLED && CFG_TUH_XINPUT)
+    TaskQueue::Core1::queue_task([]() {
+        tuh_xinput::set_xboxone_sleep(true);
+    });
+#endif
+}
+
+void tud_resume_cb(void)
+{
+    board_api::set_led(true);
+#if (TUSB_OPT_HOST_ENABLED && CFG_TUH_XINPUT)
+    TaskQueue::Core1::queue_task([]() {
+        tuh_xinput::set_xboxone_sleep(false);
+    });
+#endif
+}
+
+void tud_mount_cb(void)
+{
+    board_api::set_led(true);
+#if (TUSB_OPT_HOST_ENABLED && CFG_TUH_XINPUT)
+    TaskQueue::Core1::queue_task([]() {
+        tuh_xinput::set_xboxone_sleep(false);
+    });
+#endif
 }
