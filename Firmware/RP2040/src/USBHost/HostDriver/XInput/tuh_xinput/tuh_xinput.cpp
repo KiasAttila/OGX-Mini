@@ -20,6 +20,7 @@ struct Device
 };
 
 std::array<Device, MAX_DEVICES> devices_;
+static bool xboxone_sleeping_ = false;
 
 TU_ATTR_ALWAYS_INLINE static inline Device* get_device_by_addr(uint8_t dev_addr)
 {
@@ -139,6 +140,8 @@ static void xboxone_init(Interface *interface, uint8_t dev_addr, uint8_t instanc
     {
         send_report(dev_addr, instance, XboxOne::S_INIT, sizeof(XboxOne::S_INIT));
         wait_for_tx_complete(dev_addr, interface->ep_out);
+        send_report(dev_addr, instance, XboxOne::S_LED_INIT, sizeof(XboxOne::S_LED_INIT));
+        wait_for_tx_complete(dev_addr, interface->ep_out);
 
         if (PID == 0x0b00)
         {
@@ -162,6 +165,7 @@ static bool init()
 {
     TU_LOG1("XInput Init\r\n");
     devices_.fill(Device());
+    xboxone_sleeping_ = false;
     return true;
 } 
 
@@ -522,6 +526,10 @@ bool set_rumble(uint8_t dev_addr, uint8_t instance, uint8_t rumble_l, uint8_t ru
             break;
         case DevType::XBOXONE:
         {
+            if (xboxone_sleeping_)
+            {
+                return true;
+            }
             static uint8_t rumble_seq = 0;
             if (++rumble_seq == 0)
             {
@@ -561,6 +569,69 @@ bool set_rumble(uint8_t dev_addr, uint8_t instance, uint8_t rumble_l, uint8_t ru
         wait_for_tx_complete(dev_addr, interface->ep_out);
     }
     return ret;
+}
+void set_xboxone_sleep(bool sleep)
+{
+    if (xboxone_sleeping_ == sleep)
+    {
+        return;
+    }
+
+    static uint8_t pwr_seq = 0;
+    auto next_seq = [&]() -> uint8_t {
+        if (++pwr_seq == 0)
+        {
+            pwr_seq = 1;
+        }
+        return pwr_seq;
+    };
+
+    if (sleep)
+    {
+        for (uint8_t d = 0; d < devices_.size(); ++d)
+        {
+            for (uint8_t i = 0; i < devices_[d].interfaces.size(); ++i)
+            {
+                Interface& itf = devices_[d].interfaces[i];
+                if (itf.itf_num != INVALID_IDX && itf.connected && itf.dev_type == DevType::XBOXONE)
+                {
+                    wait_for_tx_complete(itf.dev_addr, itf.ep_out);
+                    set_rumble(itf.dev_addr, i, 0, 0, true);
+
+                    const uint8_t led_off[] = {
+                        XboxOne::GIP_CMD_LED, XboxOne::GIP_OPT_INTERNAL, next_seq(),
+                        XboxOne::GIP_PL_LEN(3), 0x00, 0x00, 0x00
+                    };
+                    send_report(itf.dev_addr, i, led_off, sizeof(led_off));
+                    wait_for_tx_complete(itf.dev_addr, itf.ep_out);
+
+                    const uint8_t pwr_sleep[] = {
+                        XboxOne::GIP_CMD_POWER, XboxOne::GIP_OPT_INTERNAL, next_seq(),
+                        XboxOne::GIP_PL_LEN(1), XboxOne::GIP_PWR_SLEEP
+                    };
+                    send_report(itf.dev_addr, i, pwr_sleep, sizeof(pwr_sleep));
+                    wait_for_tx_complete(itf.dev_addr, itf.ep_out);
+                }
+            }
+        }
+        xboxone_sleeping_ = true;
+    }
+    else
+    {
+        xboxone_sleeping_ = false;
+        for (uint8_t d = 0; d < devices_.size(); ++d)
+        {
+            for (uint8_t i = 0; i < devices_[d].interfaces.size(); ++i)
+            {
+                Interface& itf = devices_[d].interfaces[i];
+                if (itf.itf_num != INVALID_IDX && itf.connected && itf.dev_type == DevType::XBOXONE)
+                {
+                    wait_for_tx_complete(itf.dev_addr, itf.ep_out);
+                    xboxone_init(&itf, itf.dev_addr, i);
+                }
+            }
+        }
+    }
 }
 void xbox360_chatpad_init(uint8_t address, uint8_t instance)
 {
