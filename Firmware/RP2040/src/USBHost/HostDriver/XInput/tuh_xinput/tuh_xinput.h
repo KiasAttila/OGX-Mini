@@ -86,6 +86,7 @@ namespace tuh_xinput
     bool send_report(uint8_t address, uint8_t instance, const uint8_t* report, uint16_t len);
     bool receive_report(uint8_t address, uint8_t instance);
     bool set_rumble(uint8_t address, uint8_t instance, uint8_t rumble_l, uint8_t rumble_r, bool block);
+    void set_xboxone_sleep(bool sleep);
     bool set_led(uint8_t address, uint8_t instance, uint8_t led_number, bool block);
 
     //Wireless only atm
