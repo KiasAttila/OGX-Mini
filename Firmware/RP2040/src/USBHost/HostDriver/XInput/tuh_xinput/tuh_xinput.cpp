@@ -134,13 +134,17 @@ static void xboxone_init(Interface *interface, uint8_t dev_addr, uint8_t instanc
 
     send_report(dev_addr, instance, XboxOne::POWER_ON, sizeof(XboxOne::POWER_ON));
     wait_for_tx_complete(dev_addr, interface->ep_out);
-    send_report(dev_addr, instance, XboxOne::S_INIT, sizeof(XboxOne::S_INIT));
-    wait_for_tx_complete(dev_addr, interface->ep_out);
 
-    if (VID == 0x045e && (PID == 0x0b00))
+    if (VID == 0x045e)
     {
-        send_report(dev_addr, instance, XboxOne::EXTRA_INPUT_PACKET_INIT, sizeof(XboxOne::EXTRA_INPUT_PACKET_INIT));
+        send_report(dev_addr, instance, XboxOne::S_INIT, sizeof(XboxOne::S_INIT));
         wait_for_tx_complete(dev_addr, interface->ep_out);
+
+        if (PID == 0x0b00)
+        {
+            send_report(dev_addr, instance, XboxOne::EXTRA_INPUT_PACKET_INIT, sizeof(XboxOne::EXTRA_INPUT_PACKET_INIT));
+            wait_for_tx_complete(dev_addr, interface->ep_out);
+        }
     }
 
     //Required for PDP & Hyperkin aftermarket controllers
@@ -152,7 +156,6 @@ static void xboxone_init(Interface *interface, uint8_t dev_addr, uint8_t instanc
         wait_for_tx_complete(dev_addr, interface->ep_out);
     }
 }
-
 //Class driver
 
 static bool init()
@@ -524,11 +527,19 @@ bool set_rumble(uint8_t dev_addr, uint8_t instance, uint8_t rumble_l, uint8_t ru
             {
                 rumble_seq = 1;
             }
+            const uint8_t left  = static_cast<uint8_t>((static_cast<uint16_t>(rumble_l) * 100) / 255);
+            const uint8_t right = static_cast<uint8_t>((static_cast<uint16_t>(rumble_r) * 100) / 255);
+
             std::memcpy(buffer, XboxOne::RUMBLE, sizeof(XboxOne::RUMBLE));
-            buffer[2] = rumble_seq;
-            buffer[5] = static_cast<uint8_t>(XboxOne::GIP_MOTOR_L() | XboxOne::GIP_MOTOR_R());
-            buffer[8] = static_cast<uint8_t>((static_cast<uint16_t>(rumble_l) * 100) / 255);
-            buffer[9] = static_cast<uint8_t>((static_cast<uint16_t>(rumble_r) * 100) / 255);
+            buffer[2]  = rumble_seq;
+            buffer[5]  = XboxOne::GIP_MOTOR_ALL();
+            buffer[6]  = 0x00;
+            buffer[7]  = 0x00;
+            buffer[8]  = left;
+            buffer[9]  = right;
+            buffer[10] = (left || right) ? 0xFF : 0x00;
+            buffer[11] = 0x00;
+            buffer[12] = (left || right) ? 0xEB : 0x00;
             len = sizeof(XboxOne::RUMBLE);
             break;
         }
