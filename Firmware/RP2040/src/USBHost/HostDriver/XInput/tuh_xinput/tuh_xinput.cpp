@@ -518,11 +518,20 @@ bool set_rumble(uint8_t dev_addr, uint8_t instance, uint8_t rumble_l, uint8_t ru
             len = sizeof(Xbox360::RUMBLE);
             break;
         case DevType::XBOXONE:
+        {
+            static uint8_t rumble_seq = 0;
+            if (++rumble_seq == 0)
+            {
+                rumble_seq = 1;
+            }
             std::memcpy(buffer, XboxOne::RUMBLE, sizeof(XboxOne::RUMBLE));
+            buffer[2] = rumble_seq;
+            buffer[5] = static_cast<uint8_t>(XboxOne::GIP_MOTOR_L() | XboxOne::GIP_MOTOR_R());
             buffer[8] = static_cast<uint8_t>((static_cast<uint16_t>(rumble_l) * 100) / 255);
             buffer[9] = static_cast<uint8_t>((static_cast<uint16_t>(rumble_r) * 100) / 255);
             len = sizeof(XboxOne::RUMBLE);
             break;
+        }
         case DevType::XBOXOG:
             std::memcpy(buffer, XboxOG::RUMBLE, sizeof(XboxOG::RUMBLE));
             buffer[2] = rumble_l;
@@ -608,7 +617,7 @@ bool xbox360_chatpad_keepalive(uint8_t address, uint8_t instance)
         default:
             break;
     }
-    return true;
+    return ret;
 }
 
 } // namespace tuh_xinput
